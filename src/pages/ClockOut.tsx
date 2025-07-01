@@ -13,6 +13,17 @@ import { scheduleService } from '../services/scheduleService';
 import { useToast } from '../hooks/use-toast';
 import { useGeolocation } from '../hooks/useGeolocation';
 
+// Helper function to calculate duration
+const calculateDuration = (startTime: string, endTime: string): string => {
+  const start = new Date(startTime);
+  const end = new Date(endTime);
+  const diffMs = end.getTime() - start.getTime();
+  const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+  const diffMinutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+  const diffSeconds = Math.floor((diffMs % (1000 * 60)) / 1000);
+  return `${diffHours.toString().padStart(2, '0')}:${diffMinutes.toString().padStart(2, '0')}:${diffSeconds.toString().padStart(2, '0')}`;
+};
+
 const ClockOut: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -31,8 +42,21 @@ const ClockOut: React.FC = () => {
       try {
         const scheduleData = await scheduleService.getScheduleById(id);
         if (scheduleData) {
-          setSchedule(scheduleData);
-          setTasks(scheduleData.tasks.map(task => ({ ...task })));
+          // Map API data to frontend interface
+          const mappedSchedule = {
+            ...scheduleData,
+            caregiverName: scheduleData.client_name || 'Unknown Client',
+            serviceName: `Service for ${scheduleData.client_name || 'Client'}`,
+            duration: scheduleData.start_time && scheduleData.end_time 
+              ? calculateDuration(scheduleData.start_time, scheduleData.end_time)
+              : undefined
+          };
+          setSchedule(mappedSchedule);
+          setTasks(scheduleData.tasks.map(task => ({ 
+            ...task, 
+            name: task.description,
+            completed: task.status === 'completed'
+          })));
         }
       } catch (error) {
         console.error('Failed to load schedule:', error);
