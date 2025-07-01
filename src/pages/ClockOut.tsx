@@ -9,7 +9,7 @@ import LocationDisplay from '../components/clockout/LocationDisplay';
 import ServiceNotes from '../components/clockout/ServiceNotes';
 import CompletionModal from '../components/clockout/CompletionModal';
 import { Schedule, Task } from '../types/schedule';
-import { getScheduleById, endVisit, updateTaskStatus } from '../services/mockData';
+import { scheduleService } from '../services/scheduleService';
 import { useToast } from '../hooks/use-toast';
 import { useGeolocation } from '../hooks/useGeolocation';
 
@@ -29,7 +29,7 @@ const ClockOut: React.FC = () => {
       if (!id) return;
       
       try {
-        const scheduleData = await getScheduleById(id);
+        const scheduleData = await scheduleService.getScheduleById(id);
         if (scheduleData) {
           setSchedule(scheduleData);
           setTasks(scheduleData.tasks.map(task => ({ ...task })));
@@ -73,11 +73,16 @@ const ClockOut: React.FC = () => {
     try {
       console.log('Starting clock-out process for schedule:', id);
       
+      // Get current location first
+      if (!latitude || !longitude) {
+        await getCurrentLocation();
+      }
+
       // Update task statuses first
       for (const task of tasks) {
         try {
           console.log('Updating task:', task.id, task.completed ? 'completed' : 'not_completed');
-          await updateTaskStatus(task.id, {
+          await scheduleService.updateTaskStatus(task.id, {
             status: task.completed ? 'completed' : 'not_completed',
             reason: task.reason || undefined,
           });
@@ -87,19 +92,25 @@ const ClockOut: React.FC = () => {
         }
       }
 
-      // End the visit with location if available, otherwise use default coordinates
-      const clockOutLat = latitude || 0;
-      const clockOutLng = longitude || 0;
-      
-      console.log('Ending visit with location:', { latitude: clockOutLat, longitude: clockOutLng });
-      
-      try {
-        await endVisit(id, clockOutLat, clockOutLng);
-        console.log('Visit ended successfully');
-      } catch (endVisitError) {
-        console.error('EndVisit failed, but continuing with clock-out:', endVisitError);
-        // Don't fail the entire clock-out process if endVisit fails
-        // The important part is updating task statuses
+      // End the visit with location - only proceed if we have valid coordinates
+      if (latitude && longitude && latitude !== 0 && longitude !== 0) {
+        console.log('Ending visit with location:', { latitude, longitude });
+        
+        try {
+          await scheduleService.endVisit(id, { latitude, longitude });
+          console.log('Visit ended successfully');
+        } catch (endVisitError) {
+          console.error('EndVisit failed:', endVisitError);
+          throw endVisitError; // Re-throw to handle properly
+        }
+      } else {
+        console.warn('No valid location available for clock-out');
+        toast({
+          title: "Location Required",
+          description: "Please enable location services to complete clock-out.",
+          variant: "destructive",
+        });
+        return;
       }
       
       toast({
