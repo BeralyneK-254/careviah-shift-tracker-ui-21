@@ -29,33 +29,10 @@ const Dashboard: React.FC = () => {
       
       console.log('Loading dashboard data...');
       
-      // Load all different schedule types
-      const [
-        todaySchedules,
-        upcomingSchedules, 
-        missedSchedules,
-        completedSchedules
-      ] = await Promise.all([
-        scheduleService.getTodaySchedules(),
-        scheduleService.getUpcomingSchedules(),
-        scheduleService.getMissedSchedules(),
-        scheduleService.getTodayCompletedSchedules()
-      ]);
+      // Load all schedules for today (00:00 to 23:59)
+      const allSchedules = await scheduleService.getAllSchedules();
       
-      console.log('Today schedules:', todaySchedules);
-      console.log('Upcoming schedules:', upcomingSchedules);
-      console.log('Missed schedules:', missedSchedules);
-      console.log('Completed schedules:', completedSchedules);
-      
-      // Combine all schedules, avoiding duplicates
-      const allSchedules = [
-        ...todaySchedules,
-        ...upcomingSchedules,
-        ...missedSchedules,
-        ...completedSchedules
-      ].filter((schedule, index, self) => 
-        index === self.findIndex(s => s.id === schedule.id)
-      );
+      console.log('All schedules for today:', allSchedules);
       
       console.log('Combined schedules:', allSchedules);
       
@@ -110,7 +87,11 @@ const Dashboard: React.FC = () => {
                isNotMissed;
       }).length;
       
-      const todayCompletedCount = completedSchedules.length;
+      const todayCompletedCount = allSchedules.filter(schedule => {
+        const scheduleDate = new Date(schedule.shift_time).toDateString();
+        const todayDate = today.toDateString();
+        return scheduleDate === todayDate && schedule.status === 'completed';
+      }).length;
       
       const calculatedStats = {
         missedScheduled: missedCount,
